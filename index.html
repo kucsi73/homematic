@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HOMEMATIC</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d1117;
+      color: #ffffff;
+      font-family: 'Segoe UI', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      text-align: center;
+      padding: 20px;
+    }
+    h1 { font-size: 28px; color: #6799D1; letter-spacing: 4px; margin-bottom: 24px; }
+    #status {
+      font-size: 22px;
+      min-height: 100px;
+      max-width: 480px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #cccccc;
+      margin-bottom: 32px;
+      line-height: 1.4;
+    }
+    #status.listening { color: #e74c3c; }
+    #status.pending   { color: #FFC800; }
+    #status.response  { color: #ffffff; }
+    #status.error     { color: #e74c3c; }
+    #mic-btn {
+      width: 110px; height: 110px;
+      border-radius: 50%;
+      background: #1D598C;
+      border: 3px solid #6799D1;
+      cursor: pointer;
+      font-size: 44px;
+      color: white;
+      transition: all 0.15s;
+      user-select: none;
+    }
+    #mic-btn:active { transform: scale(0.92); }
+    #mic-btn.listening { background: #c0392b; border-color: #e74c3c; }
+    #hint { margin-top: 16px; font-size: 13px; color: #555; }
+  </style>
+</head>
+<body>
+  <h1>HOMEMATIC</h1>
+  <div id="status">Nyomj a mikrofonra!</div>
+  <button id="mic-btn" onclick="startListening()">&#127908;</button>
+  <div id="hint">Web Speech API</div>
+  <script>
+    const API    = 'https://homematic.serveousercontent.com/command';
+    const APIKEY = 'homematic-2026';
+    const SID    = 'nest-hub-01';
+    const btn    = document.getElementById('mic-btn');
+    const st     = document.getElementById('status');
+
+    function setStatus(text, cls) {
+      st.textContent = text;
+      st.className = cls || '';
+    }
+
+    if (!('SpeechRecognition' in window) && !('webkitSpeechRecognition' in window)) {
+      setStatus('A bongeszoo nem tamogatja a hangfelismerест.', 'error');
+      document.getElementById('mic-btn').disabled = true;
+    }
+
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const rec = new Rec();
+    rec.lang = 'hu-HU';
+    rec.continuous = false;
+    rec.interimResults = false;
+
+    rec.onstart  = () => { btn.classList.add('listening'); setStatus('Hallgatom...', 'listening'); };
+    rec.onend    = () => { btn.classList.remove('listening'); };
+    rec.onerror  = (e) => setStatus('Hiba: ' + e.error, 'error');
+
+    rec.onresult = (e) => {
+      const text = e.results[0][0].transcript;
+      setStatus(text, 'pending');
+      sendCmd(text);
+    };
+
+    function startListening() { try { rec.start(); } catch(e) {} }
+
+    async function sendCmd(text) {
+      try {
+        const r = await fetch(API, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Api-Key': APIKEY },
+          body: JSON.stringify({ text: text, session_id: SID, lang: 'hu' })
+        });
+        const d = await r.json();
+        setStatus(d.response || d.message || JSON.stringify(d), 'response');
+      } catch(e) {
+        setStatus('Halozati hiba: ' + e.message, 'error');
+      }
+    }
+  </script>
+</body>
+</html>
